@@ -589,7 +589,11 @@ function drawFall(now){
 let state='menu',R={},Q=[],enemy=null,enemyFit=enemyOutfit(1),lastCue='',wdSlot='hat';
 const P={},E={};
 const NAMES=['떠돌이 빌','먼지바람 잭','외눈 피트','검은 모자 루','침묵의 에디','늙은 독수리 샘','쌍권총 매기','그림자 조'];
-function enemyFor(n){return {name:NAMES[(n-1)%NAMES.length],react:Math.max(230,700-(n-1)*45),jitter:45,early:0};}
+const STAGE_MAX=100,REACT_HI=700,REACT_LO=50;
+function enemyFor(n){
+  const react=Math.round(lerp(REACT_HI,REACT_LO,clamp((n-1)/(STAGE_MAX-1),0,1)));
+  return {name:NAMES[(n-1)%NAMES.length],react,jitter:Math.min(45,Math.round(react*0.25)),early:0};
+}
 function resetChar(o){Object.assign(o,{aimT0:0,deadT0:0,char:false,fired:false,dead:false});}
 function later(ms,fn){Q.push({at:performance.now()+ms,fn});}
 function side(o){return o===P?{x:L.px,f:-1}:{x:L.ex,f:1};}
@@ -628,7 +632,7 @@ function beginReady(){
 function showSignal(){
   const now=performance.now();state='signal';R.sigAt=now;
   flashScreen();sPing();hideMsg();
-  R.enemyReact=Math.max(150,enemy.react+rand(-enemy.jitter,enemy.jitter));R.enemyFireAt=now+R.enemyReact;
+  R.enemyReact=Math.max(20,enemy.react+rand(-enemy.jitter,enemy.jitter));R.enemyFireAt=now+R.enemyReact;
 }
 function kill(o,at){o.dead=true;o.deadT0=at;
   later(Math.max(0,at-performance.now())+480,()=>{const s=side(o);addFx({type:'dust',x:s.x-s.f*20,y:L.gy,dur:650});});}
