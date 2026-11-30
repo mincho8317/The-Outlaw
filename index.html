@@ -76,6 +76,8 @@ canvas{display:block}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px;overflow-y:auto;touch-action:pan-y;min-height:0;flex:1 1 auto;padding:3px}
 .item{font:inherit;font-size:14px;border:0;box-shadow:inset 0 0 0 2px var(--line);background:var(--thumb);color:var(--ink);padding:6px 2px 6px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px}
 .item[aria-pressed="true"]{box-shadow:inset 0 0 0 3px var(--accent),0 0 0 2px var(--accent)}
+.item.lock{opacity:.55}
+.item .cost{font-size:12px;color:var(--muted)}
 .item canvas{width:64px;height:64px}
 .row{display:flex;gap:8px;margin-top:10px}.row .btn{margin-top:0}
 #hint{display:none;position:absolute;right:10px;top:8px;color:#e8c78f;font-size:15px;opacity:.8;pointer-events:none;transition:opacity .2s;text-shadow:2px 2px 0 rgba(0,0,0,.5)}
@@ -134,40 +136,57 @@ const trig=$('trigger'), msgEl=$('msg'), overlay=$('overlay'), card=$('card'), h
 /* ---------- 의상 데이터 ---------- */
 const SLOTS=[
  {id:'hat',name:'모자',items:[
-   {id:'none',name:'없음'},
-   {id:'brown',name:'갈색 카우보이',style:'cowboy',c:'#7a4a24',b:'#3a2214'},
-   {id:'black',name:'검은 카우보이',style:'cowboy',c:'#2e2428',b:'#a03a2a'},
-   {id:'white',name:'흰 카우보이',style:'cowboy',c:'#e6dcc2',b:'#6a4a2c'},
-   {id:'sombrero',name:'솜브레로',style:'sombrero',c:'#d8b060',b:'#c0402a'},
-   {id:'bowler',name:'중절모',style:'bowler',c:'#3a2c26',b:'#1a1210'}]},
+   {id:'none',name:'없음',cost:0},
+   {id:'brown',name:'갈색 카우보이',style:'cowboy',c:'#7a4a24',b:'#3a2214',cost:0},
+   {id:'black',name:'검은 카우보이',style:'cowboy',c:'#2e2428',b:'#a03a2a',cost:25},
+   {id:'white',name:'흰 카우보이',style:'cowboy',c:'#e6dcc2',b:'#6a4a2c',cost:25},
+   {id:'straw',name:'밀짚 카우보이',style:'cowboy',c:'#d8c088',b:'#8a6a3a',cost:25},
+   {id:'red',name:'붉은 카우보이',style:'cowboy',c:'#9a3a2a',b:'#4a1c14',cost:25},
+   {id:'sombrero',name:'솜브레로',style:'sombrero',c:'#d8b060',b:'#c0402a',cost:60},
+   {id:'bowler',name:'중절모',style:'bowler',c:'#3a2c26',b:'#1a1210',cost:60},
+   {id:'bandana',name:'두건',style:'bandana',c:'#a83a3a',b:'#6a2020',cost:60},
+   {id:'tophat',name:'실크햇',style:'tophat',c:'#241c24',b:'#8a2a2a',cost:60}]},
  {id:'outer',name:'겉옷',items:[
-   {id:'none',name:'없음'},
-   {id:'vest',name:'가죽 조끼',style:'vest',c:'#8a5a2e'},
-   {id:'sheriff',name:'보안관 조끼',style:'vest',c:'#2e2a30',badge:true},
-   {id:'duster',name:'더스터 코트',style:'duster',c:'#8a7456'},
-   {id:'black_duster',name:'검은 코트',style:'duster',c:'#2a2428'},
-   {id:'poncho',name:'판초',style:'poncho',c:'#a8543a',b:'#e8c060'}]},
+   {id:'none',name:'없음',cost:0},
+   {id:'vest',name:'가죽 조끼',style:'vest',c:'#8a5a2e',cost:0},
+   {id:'tan_vest',name:'밝은 조끼',style:'vest',c:'#c8a060',cost:25},
+   {id:'sheriff',name:'보안관 조끼',style:'vest',c:'#2e2a30',badge:true,cost:40},
+   {id:'duster',name:'더스터 코트',style:'duster',c:'#8a7456',cost:60},
+   {id:'black_duster',name:'검은 코트',style:'duster',c:'#2a2428',cost:60},
+   {id:'blue_duster',name:'파란 코트',style:'duster',c:'#3a4a7a',cost:60},
+   {id:'poncho',name:'판초',style:'poncho',c:'#a8543a',b:'#e8c060',cost:60},
+   {id:'green_poncho',name:'녹색 판초',style:'poncho',c:'#4a7a4a',b:'#e8c060',cost:60},
+   {id:'bandolier',name:'탄띠',style:'bandolier',c:'#6a4420',b:'#e8c050',cost:60}]},
  {id:'top',name:'상의',items:[
-   {id:'white',name:'흰 셔츠',c:'#e8e0cc'},
-   {id:'red',name:'빨간 체크',c:'#b8342a',pat:'plaid'},
-   {id:'blue',name:'파란 셔츠',c:'#4a6ea8'},
-   {id:'stripe',name:'줄무늬',c:'#d8c8a0',pat:'stripe',p:'#8a6a40'},
-   {id:'black',name:'검은 셔츠',c:'#38323a'}]},
+   {id:'white',name:'흰 셔츠',c:'#e8e0cc',cost:0},
+   {id:'blue',name:'파란 셔츠',c:'#4a6ea8',cost:25},
+   {id:'black',name:'검은 셔츠',c:'#38323a',cost:25},
+   {id:'green',name:'초록 셔츠',c:'#3e6a46',cost:25},
+   {id:'mustard',name:'겨자 셔츠',c:'#c09038',cost:25},
+   {id:'red',name:'빨간 체크',c:'#b8342a',pat:'plaid',cost:40},
+   {id:'stripe',name:'줄무늬',c:'#d8c8a0',pat:'stripe',p:'#8a6a40',cost:40},
+   {id:'dot',name:'물방울',c:'#5a4a6a',pat:'dot',p:'#e0d8c0',cost:40}]},
  {id:'gloves',name:'장갑',items:[
-   {id:'none',name:'맨손'},
-   {id:'leather',name:'가죽 장갑',c:'#8a5a2e'},
-   {id:'black',name:'검은 장갑',c:'#2a2224'},
-   {id:'white',name:'흰 장갑',c:'#ece6d6'}]},
+   {id:'none',name:'맨손',cost:0},
+   {id:'leather',name:'가죽 장갑',c:'#8a5a2e',cost:25},
+   {id:'black',name:'검은 장갑',c:'#2a2224',cost:25},
+   {id:'white',name:'흰 장갑',c:'#ece6d6',cost:25},
+   {id:'red',name:'붉은 장갑',c:'#8a2a28',cost:25},
+   {id:'tan',name:'밝은 장갑',c:'#c8a470',cost:25}]},
  {id:'bottom',name:'하의',items:[
-   {id:'jeans',name:'청바지',c:'#3c5a8a'},
-   {id:'brown',name:'갈색 바지',c:'#6a4a30'},
-   {id:'black',name:'검은 바지',c:'#2c2830'},
-   {id:'chaps',name:'가죽 챕스',c:'#3c5a8a',chaps:'#8a5a2e'}]},
+   {id:'jeans',name:'청바지',c:'#3c5a8a',cost:0},
+   {id:'brown',name:'갈색 바지',c:'#6a4a30',cost:25},
+   {id:'black',name:'검은 바지',c:'#2c2830',cost:25},
+   {id:'grey',name:'회색 바지',c:'#56525a',cost:25},
+   {id:'chaps',name:'가죽 챕스',c:'#3c5a8a',chaps:'#8a5a2e',cost:40},
+   {id:'red_chaps',name:'붉은 챕스',c:'#2c2830',chaps:'#8a3028',cost:40}]},
  {id:'shoes',name:'신발',items:[
-   {id:'brown',name:'갈색 부츠',c:'#6a3e1e'},
-   {id:'black',name:'검은 부츠',c:'#241c1c'},
-   {id:'spur',name:'박차 부츠',c:'#5a3418',spur:true},
-   {id:'snake',name:'뱀가죽 부츠',c:'#8a8a4a',snake:true}]}
+   {id:'brown',name:'갈색 부츠',c:'#6a3e1e',cost:0},
+   {id:'black',name:'검은 부츠',c:'#241c1c',cost:25},
+   {id:'white',name:'흰 부츠',c:'#d8cdb8',cost:25},
+   {id:'snake',name:'뱀가죽 부츠',c:'#8a8a4a',snake:true,cost:40},
+   {id:'spur',name:'박차 부츠',c:'#5a3418',spur:true,cost:40},
+   {id:'gold_spur',name:'금 박차 부츠',c:'#2e2620',spur:true,cost:40}]}
 ];
 const SLOT=Object.fromEntries(SLOTS.map(s=>[s.id,s]));
 const item=(slot,id)=>SLOT[slot].items.find(i=>i.id===id)||SLOT[slot].items[0];
@@ -178,6 +197,11 @@ const SAVE_KEY='highnoon-proto-v1';
 let save={stage:1,maxStage:1,best:null,muted:false,outfit:null,coins:0,bg:'sunset'};
 try{const s=JSON.parse(localStorage.getItem(SAVE_KEY)||'null');if(s)save=Object.assign(save,s);}catch(e){}
 save.outfit=Object.assign({},DEFAULT_OUTFIT,save.outfit||{});
+save.owned=(save.owned&&typeof save.owned==='object')?save.owned:{};
+SLOTS.forEach(sl=>{const a=Array.isArray(save.owned[sl.id])?save.owned[sl.id]:[];
+  [DEFAULT_OUTFIT[sl.id],save.outfit[sl.id]].forEach(id=>{if(id&&a.indexOf(id)<0)a.push(id);});save.owned[sl.id]=a;});
+save.owned.bg=Array.isArray(save.owned.bg)?save.owned.bg:[];
+if(save.bg&&save.owned.bg.indexOf(save.bg)<0)save.owned.bg.push(save.bg);
 function persist(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 
 /* ---------- 도트 캐릭터 스프라이트 (32x40, 오른쪽을 봄) ---------- */
@@ -216,6 +240,7 @@ function sprite(fit,pose,charred,only){
     r(8,13,7,9,shirt); r(8,13,1,9,shirtS);
     if(top.pat==='plaid'){const d=shade(shirt,0.6);for(let yy=13;yy<22;yy++)for(let xx=8;xx<15;xx++)if(xx%3===0||yy%3===0)r(xx,yy,1,1,d);}
     if(top.pat==='stripe'){for(let xx=9;xx<15;xx+=2)r(xx,13,1,9,top.p);}
+    if(top.pat==='dot'){for(let yy=14;yy<22;yy+=3)for(let xx=9;xx<15;xx+=3)r(xx,yy,1,1,top.p);}
     r(10,13,3,1,shade(shirt,1.15));
   }
   if(body){
@@ -225,6 +250,7 @@ function sprite(fit,pose,charred,only){
   if(on('outer')){
     if(outer.style==='vest'){r(8,13,2,9,ocS);r(13,13,2,9,oc);if(outer.badge){r(13,16,2,2,'#e8c050');r(14,16,1,1,'#fff0a0');}}
     if(outer.style==='duster'){r(7,13,4,9,oc);r(7,13,1,9,ocS);r(13,13,3,9,oc);r(7,22,3,9,ocS);r(13,22,3,9,oc);r(15,22,1,9,ocS);r(10,13,1,5,ocS);r(9,12,2,1,oc);r(13,12,2,1,oc);}
+    if(outer.style==='bandolier'){for(let k=0;k<9;k++){const xx=14-Math.round(k*0.75),yy=13+k;r(xx,yy,2,1,oc);r(xx,yy,1,1,ocS);if(k%2===0)r(xx+1,yy,1,1,outer.b);}}
   }
   const poncho=()=>{if(!on('outer')||outer.style!=='poncho')return;
     for(let y=13;y<=22;y++){const hw=2+Math.floor((y-13)*0.62),x0=11-hw;r(x0,y,hw*2+2,1,y===18?outer.b:y===19?shade(oc,0.8):oc);r(x0,y,1,1,ocS);
@@ -247,6 +273,8 @@ function sprite(fit,pose,charred,only){
     if(hat.style==='cowboy'){r(6,5,12,1,hc);r(5,4,1,1,hc);r(18,4,1,1,hc);r(9,2,6,3,hc);r(9,2,1,3,hs);r(11,2,2,1,hs);r(9,4,6,1,hb);r(6,5,3,1,hs);}
     if(hat.style==='sombrero'){r(3,5,18,1,hc);r(2,4,1,1,hc);r(21,4,1,1,hc);r(9,1,6,4,hc);r(10,0,4,1,hc);r(9,1,1,4,hs);for(let xx=9;xx<15;xx++)r(xx,3,1,1,xx%2?hb:'#2a7a5a');r(3,5,4,1,hs);}
     if(hat.style==='bowler'){r(8,5,8,1,hc);r(10,2,4,1,hc);r(9,3,6,2,hc);r(9,3,1,2,hs);r(9,4,6,1,hb);}
+    if(hat.style==='bandana'){r(9,4,6,2,hc);r(9,4,1,2,hs);r(10,4,3,1,shade(hc,1.15));r(8,5,1,2,hc);r(7,6,1,2,hb);}
+    if(hat.style==='tophat'){r(7,5,11,1,hc);r(7,5,2,1,hs);r(9,1,6,4,hc);r(9,1,1,4,hs);r(9,4,6,1,hb);r(10,1,3,1,shade(hc,1.2));}
   }
   const img=x.getImageData(0,0,SPR_W,SPR_H), d=img.data, op=i=>d[i*4+3]>0, edge=[];
   for(let y=0;y<SPR_H;y++)for(let xx=0;xx<SPR_W;xx++){const i=y*SPR_W+xx;if(op(i))continue;
@@ -319,10 +347,12 @@ function resize(){
   buildGunBg();
 }
 const BGS=[
- {id:'sunset',name:'노을',sky:['#24163a','#3a1c48','#56244f','#7d3550','#a3404c','#c9533f','#e2703a','#f2944a','#f9b867'],sun:{type:'stripe',x:0.5,y:1,r:0.22,c:['#fff0b8','#ffd47e','#ffb35c']},stars:34,far:'#8a3a54',near:'#4a1f2e',ground:['#c87040','#a8582f','#874424','#663219','#45200f'],tree:'#2a1420',cactus:['#3a1828','#4a1f2e'],rock:['#3a1a10','#7a3c22','#2a120a'],speck:['#3a1a0e','#e09058']},
- {id:'noon',name:'한낮',sky:['#2f6cb8','#3a7ac4','#4888ce','#5a98d8','#6ea8e0','#86b8e6','#a2c8ea','#c0d8ec','#e2e6e0'],sun:{type:'disc',x:0.78,y:0.38,r:0.06,c:['#fffbe8','#fff2b8','#ffe08a']},stars:0,far:'#c98a5c',near:'#a86a44',ground:['#ecc088','#deaa70','#c8925a','#ac7848','#8a5c36'],tree:'#4a2c1c',cactus:['#3e6a3a','#4e7a46'],rock:['#7a4a2a','#b07a4a','#5a3420'],speck:['#a07040','#fff0c0']},
- {id:'night',name:'달밤',sky:['#04050c','#080a18','#0c1024','#121830','#18203c','#1e2848','#263052','#2e385a','#384262'],sun:{type:'moon',x:0.72,y:0.4,r:0.07,c:['#f4f0dc','#d8d2b8','#a8a288']},stars:90,far:'#24223c',near:'#14121f',ground:['#3c3650','#322c46','#28223a','#1e1a2e','#141020'],tree:'#05050a',cactus:['#0c0e18','#141622'],rock:['#1c1828','#3a3450','#0e0c16'],speck:['#14101e','#6a6488']},
- {id:'dawn',name:'새벽',sky:['#26346a','#3a467c','#56568a','#786492','#9e7294','#c4828e','#e09a8c','#f0b48e','#f6cca0'],sun:{type:'disc',x:0.28,y:1,r:0.13,c:['#fff4dc','#ffe2b8','#ffc898']},stars:14,far:'#7a5070',near:'#46304e',ground:['#b8826e','#9a6a5c','#7a524c','#5a3c3c','#3c262c'],tree:'#2a1a2a',cactus:['#3a2a3e','#46304e'],rock:['#4a3038','#8a6060','#30202a'],speck:['#4a3038','#e0b0a0']}
+ {id:'sunset',name:'노을',cost:0,sky:['#24163a','#3a1c48','#56244f','#7d3550','#a3404c','#c9533f','#e2703a','#f2944a','#f9b867'],sun:{type:'stripe',x:0.5,y:1,r:0.22,c:['#fff0b8','#ffd47e','#ffb35c']},stars:34,far:'#8a3a54',near:'#4a1f2e',ground:['#c87040','#a8582f','#874424','#663219','#45200f'],tree:'#2a1420',cactus:['#3a1828','#4a1f2e'],rock:['#3a1a10','#7a3c22','#2a120a'],speck:['#3a1a0e','#e09058']},
+ {id:'noon',name:'한낮',cost:80,sky:['#2f6cb8','#3a7ac4','#4888ce','#5a98d8','#6ea8e0','#86b8e6','#a2c8ea','#c0d8ec','#e2e6e0'],sun:{type:'disc',x:0.78,y:0.38,r:0.06,c:['#fffbe8','#fff2b8','#ffe08a']},stars:0,far:'#c98a5c',near:'#a86a44',ground:['#ecc088','#deaa70','#c8925a','#ac7848','#8a5c36'],tree:'#4a2c1c',cactus:['#3e6a3a','#4e7a46'],rock:['#7a4a2a','#b07a4a','#5a3420'],speck:['#a07040','#fff0c0']},
+ {id:'night',name:'달밤',cost:80,sky:['#04050c','#080a18','#0c1024','#121830','#18203c','#1e2848','#263052','#2e385a','#384262'],sun:{type:'moon',x:0.72,y:0.4,r:0.07,c:['#f4f0dc','#d8d2b8','#a8a288']},stars:90,far:'#24223c',near:'#14121f',ground:['#3c3650','#322c46','#28223a','#1e1a2e','#141020'],tree:'#05050a',cactus:['#0c0e18','#141622'],rock:['#1c1828','#3a3450','#0e0c16'],speck:['#14101e','#6a6488']},
+ {id:'dawn',name:'새벽',cost:80,sky:['#26346a','#3a467c','#56568a','#786492','#9e7294','#c4828e','#e09a8c','#f0b48e','#f6cca0'],sun:{type:'disc',x:0.28,y:1,r:0.13,c:['#fff4dc','#ffe2b8','#ffc898']},stars:14,far:'#7a5070',near:'#46304e',ground:['#b8826e','#9a6a5c','#7a524c','#5a3c3c','#3c262c'],tree:'#2a1a2a',cactus:['#3a2a3e','#46304e'],rock:['#4a3038','#8a6060','#30202a'],speck:['#4a3038','#e0b0a0']},
+ {id:'storm',name:'모래폭풍',cost:80,sky:['#4a3420','#5a4028','#6a4c2e','#7a5a36','#8a6840','#9a784c','#aa8a5e','#ba9c72','#c8ae88'],sun:{type:'disc',x:0.62,y:0.34,r:0.07,c:['#e8d8b0','#d8c094','#c0a878']},stars:0,far:'#8a6a48',near:'#6a4e34',ground:['#b08a5e','#9a7650','#846242','#6a4e34','#503a26'],tree:'#3a2a1a',cactus:['#4a4030','#5a4e3a'],rock:['#4a3824','#8a6e4a','#342618'],speck:['#4a3824','#d8bc90']},
+ {id:'bloodmoon',name:'붉은 달',cost:80,sky:['#0a0406','#140608','#1e080c','#280a10','#320c14','#3e1018','#4a141e','#561824','#64202c'],sun:{type:'moon',x:0.7,y:0.36,r:0.08,c:['#e8a090','#c07868','#8a5048']},stars:40,far:'#3a1820',near:'#200c12',ground:['#4a2028','#3e1a22','#30141a','#240e14','#18080c'],tree:'#0a0406',cactus:['#140a10','#1e1018'],rock:['#28121a','#4a2430','#180a10'],speck:['#180a10','#7a4048']}
 ];
 const bgCache=new Map();
 function getBg(id){
@@ -499,11 +529,13 @@ function portrait(fit){ // 44x52, 오른쪽을 봄
   r(5,45,34,7,tc);r(5,45,4,7,shade(tc,0.75));
   if(top.pat==='plaid'){const d=shade(tc,0.6);for(let yy=45;yy<52;yy++)for(let xx=5;xx<39;xx++)if(xx%3===0||yy%3===0)r(xx,yy,1,1,d);}
   if(top.pat==='stripe'){for(let xx=6;xx<39;xx+=2)r(xx,45,1,7,top.p);}
+  if(top.pat==='dot'){for(let yy=46;yy<52;yy+=3)for(let xx=7;xx<39;xx+=4)r(xx,yy,1,1,top.p);}
   r(17,43,10,3,shade(tc,1.15));
   if(outer.style){const oc=outer.c,ocS=shade(oc,0.72);
     if(outer.style==='vest'){r(5,45,10,7,ocS);r(29,45,10,7,oc);if(outer.badge){r(32,47,3,3,'#e8c050');r(33,48,1,1,'#fff0a0');}}
     if(outer.style==='duster'){r(3,44,14,8,ocS);r(28,44,13,8,oc);r(13,40,5,6,oc);r(27,40,5,6,oc);}
     if(outer.style==='poncho'){r(2,44,40,8,oc);r(2,48,40,1,outer.b);for(let xx=2;xx<42;xx+=2)r(xx,49,1,1,outer.b);r(16,43,12,2,shade(oc,0.8));}
+    if(outer.style==='bandolier'){for(let k=0;k<7;k++){const xx=30-Math.round(k*2.6),yy=45+k;r(xx,yy,4,1,oc);r(xx,yy,1,1,ocS);if(k%2===0)r(xx+2,yy,1,1,outer.b);}}
   }
   r(17,37,10,8,skS);
   r(12,14,20,22,sk);r(14,36,17,2,sk);r(17,38,12,2,sk);r(12,14,3,22,skS);
@@ -520,6 +552,8 @@ function portrait(fit){ // 44x52, 오른쪽을 봄
     if(hat.style==='cowboy'){r(13,2,18,10,hc);r(13,2,3,10,hs);r(19,2,6,2,hs);r(13,9,18,2,hb);r(3,11,38,2,hc);r(1,9,3,2,hc);r(40,9,3,2,hc);r(3,13,38,1,hs);}
     if(hat.style==='sombrero'){r(14,0,16,11,hc);r(14,0,3,11,hs);for(let xx=14;xx<30;xx++)r(xx,8,1,2,xx%2?hb:'#2a7a5a');r(0,11,44,2,hc);r(0,9,2,2,hc);r(42,9,2,2,hc);r(0,13,44,1,hs);}
     if(hat.style==='bowler'){r(15,3,14,1,hc);r(14,4,16,8,hc);r(14,4,3,8,hs);r(14,10,16,2,hb);r(9,12,26,2,hc);r(9,13,26,1,hs);}
+    if(hat.style==='bandana'){r(12,7,20,7,hc);r(12,7,3,7,hs);r(14,7,8,1,shade(hc,1.15));r(8,11,5,5,hc);r(8,11,2,5,hs);r(4,13,5,2,hb);r(3,15,4,2,hb);}
+    if(hat.style==='tophat'){r(14,0,16,11,hc);r(14,0,3,11,hs);r(14,8,16,2,hb);r(17,0,7,1,shade(hc,1.2));r(7,11,30,2,hc);r(7,13,30,1,hs);r(5,10,2,2,hc);r(37,10,2,2,hc);}
   }
   outlinePass(x,44,52);faceCache.set(key,c);return c;
 }
@@ -720,13 +754,21 @@ function renderWardrobe(){
   drawPreview($('wd-prev'));
   card.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.slot===wdSlot)));
   const isBg=wdSlot==='bg',items=isBg?BGS:SLOT[wdSlot].items,cur=isBg?save.bg:save.outfit[wdSlot],grid=$('wd-grid');
-  grid.innerHTML=items.map(it=>`<button class="item" data-item="${it.id}" aria-pressed="${cur===it.id}"><canvas width="64" height="64"></canvas><span>${it.name}</span></button>`).join('');
+  grid.innerHTML=items.map(it=>{const own=owns(wdSlot,it.id);
+    return `<button class="item${own?'':' lock'}" data-item="${it.id}" aria-pressed="${cur===it.id}"><canvas width="64" height="64"></canvas><span>${it.name}</span>${own?'':`<span class="cost">${it.cost}코인</span>`}</button>`;}).join('');
   grid.querySelectorAll('.item').forEach(b=>{const cv=b.querySelector('canvas');isBg?bgThumb(cv,b.dataset.item):partThumb(cv,wdSlot,b.dataset.item);});
 }
 
 /* ---------- 재화 ---------- */
 (()=>{const cv=$('coin-ic'),c=cv.getContext('2d'),M=["..oooo..",".oyyyyo.","oyhyyyso","oyhyyyso","oyyyyyso","oyyyysso",".osssso.","..oooo.."],C={o:'#7a4a10',y:'#f2c14e',h:'#fff0a0',s:'#c9902a'};
   M.forEach((row,y)=>[...row].forEach((ch,x)=>{if(C[ch]){c.fillStyle=C[ch];c.fillRect(x*2,y*2,2,2);}}));})();
+function slotItem(slot,id){return slot==='bg'?BGS.find(b=>b.id===id):item(slot,id);}
+function owns(slot,id){const it=slotItem(slot,id);if(!it||!it.cost)return true;const a=save.owned&&save.owned[slot];return !!a&&a.indexOf(id)>=0;}
+function buy(slot,id){
+  const it=slotItem(slot,id),c=(it&&it.cost)||0,have=save.coins||0;
+  if(have<c){toast(`${it.name} ${c}코인 · ${c-have}코인 부족`);return false;}
+  save.coins=have-c;(save.owned[slot]=save.owned[slot]||[]).push(id);persist();syncCoins(false);toast(`${it.name} 구매 완료`);return true;
+}
 function syncCoins(bump){
   $('coins').textContent=save.coins||0;
   if(bump){const w=$('wallet'),pl=$('plus');w.classList.remove('bump');pl.classList.remove('show');void w.offsetWidth;w.classList.add('bump');pl.classList.add('show');sClick();}
@@ -735,12 +777,14 @@ function syncCoins(bump){
 card.addEventListener('click',e=>{
   const t=e.target.closest('[data-act],[data-slot],[data-item]');if(!t)return;ac();
   if(t.dataset.slot){wdSlot=t.dataset.slot;renderWardrobe();return;}
-  if(t.dataset.item){if(wdSlot==='bg')save.bg=t.dataset.item;else save.outfit[wdSlot]=t.dataset.item;persist();sClick();renderWardrobe();return;}
+  if(t.dataset.item){const id=t.dataset.item;
+    if(!owns(wdSlot,id)){if(!buy(wdSlot,id)){renderWardrobe();return;}}
+    if(wdSlot==='bg')save.bg=id;else save.outfit[wdSlot]=id;persist();sClick();renderWardrobe();return;}
   const act=t.dataset.act;
   if(act==='play')startRound();
   else if(act==='menu'||act==='done')showMenu();
   else if(act==='dress')showWardrobe();
-  else if(act==='random'){SLOTS.forEach(s=>{save.outfit[s.id]=s.items[Math.floor(Math.random()*s.items.length)].id;});persist();renderWardrobe();}
+  else if(act==='random'){SLOTS.forEach(s=>{const av=s.items.filter(i=>owns(s.id,i.id));if(av.length)save.outfit[s.id]=av[Math.floor(Math.random()*av.length)].id;});persist();renderWardrobe();}
   else if(act==='vs')createRoom();
   else if(act==='share')shareInvite();
   else if(act==='vsready')vsReady();
@@ -948,6 +992,7 @@ function applyResult(m){
 }
 function showVsResult(){
   state='result';hideMsg();const v=R.vs;
+  if(v.winner===v.me){save.coins=(save.coins||0)+1;persist();syncCoins(true);}
   const title=v.winner===v.me?'승리':v.winner==='none'?'무승부':'패배';
   let sub;
   if(v.reason==='shot')sub=`나 ${v.myR!=null?fmt(v.myR):'못 쏨'}<br>친구 ${v.oppR!=null?fmt(v.oppR):'못 쏨'}`;
