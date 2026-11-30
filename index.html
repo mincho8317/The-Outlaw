@@ -609,8 +609,17 @@ function drawFall(now){
   lx.drawImage(sprite(enemyFit,'idle',false),ox,oy,SPR_W*S,SPR_H*S);
   const dx=ox+15*S,startY=oy+12*S,landY=feetY+1;
   if(state==='ready'){
-    const u=clamp((now-k.dripAt)/(R.signalAt-k.dripAt),0,1),y=Math.round(lerp(startY,landY-9,Math.pow(u,1.5)));
-    lx.fillStyle='rgba(220,240,255,0.35)';lx.fillRect(dx,y-8,2,7);drawDrop(dx-2,y);
+    const F=k.falls||[{t0:k.dripAt,t1:R.signalAt,fake:false,reach:1}];
+    let seg=null,prev=k.dripAt;
+    for(let i=0;i<F.length;i++){if(now<F[i].t1){seg=F[i];prev=i?F[i-1].t1:k.dripAt;break;}}
+    if(!seg){seg=F[F.length-1];prev=F.length>1?F[F.length-2].t1:k.dripAt;}
+    if(now<seg.t0){const f=clamp((now-prev)/((seg.t0-prev)||1),0,1),sz=f<0.4?2:f<0.8?3:5;
+      lx.fillStyle='#bfe4ff';lx.fillRect(dx,startY-2,sz,sz);if(sz>2)px(dx,startY-2,'#ffffff');}
+    else{const u=clamp((now-seg.t0)/((seg.t1-seg.t0)||1),0,1);
+      const y=Math.round(startY+(landY-9-startY)*seg.reach*Math.pow(u,1.5));
+      if(seg.fake&&u>0.78){const g=(u-0.78)/0.22;
+        for(let j=0;j<4;j++)px(dx+1+(j-1.5)*g*8,y+2+Math.sin(j*2.1)*g*5,'#9ac8e8');}
+      else{lx.fillStyle='rgba(220,240,255,0.35)';lx.fillRect(dx,y-8,2,7);drawDrop(dx-2,y);}}
   }else{
     const a=clamp((now-R.sigAt)/450,0,1),rr=2+Math.round(a*7);
     lx.fillStyle='rgba(40,20,10,0.4)';lx.fillRect(dx-4,landY,9,1);lx.fillRect(dx-2,landY+1,5,1);
@@ -653,15 +662,27 @@ function startRound(){
   $('stage-label').textContent=`STAGE ${save.stage}  ${enemy.name}`;
   showMsg(`STAGE ${save.stage}`,`VS ${enemy.name}`,1200);
 }
-function genRoundParams(){return {W:rand(1000,1600),Hh:rand(300,700),roll:rand(1000,2800),F:rand(1400,2200),a:rand(0.15,0.3),b:rand(0.45,0.65),c:rand(0.72,0.86),pa:rand(0.15,0.3),pd:rand(0.04,0.12),pc:rand(0.9,0.96)};}
+const PARAM_KEYS=['W','Hh','roll','F','a','b','c','pa','pd','pc','fk','fd','fg','fr'];
+function fakeMax(st){return st<21?0:st<46?1:st<71?2:3;}
+function genRoundParams(){
+  const vs=mode==='vs',sp=vs?1:lerp(1,0.5,clamp((save.stage-1)/(STAGE_MAX-1),0,1));
+  const mx=vs?0:fakeMax(save.stage),fk=mx?Math.max(0,mx-(Math.random()<0.3?1:0)):0;
+  return {sp,fk,fd:rand(500,900)*sp,fg:rand(350,650)*sp,fr:rand(0.55,0.72),
+    W:rand(1000,1600)*sp,Hh:rand(300,700)*sp,roll:rand(1000,2800)*sp,F:rand(1400,2200)*sp,
+    a:rand(0.15,0.3),b:rand(0.45,0.65),c:rand(0.72,0.86),pa:rand(0.15,0.3),pd:rand(0.04,0.12),pc:rand(0.9,0.96)};}
 function beginReady(){
   const now=R.introAt+1400;state='ready';
-  const p=R.params||genRoundParams(),k={type:'sweat'};
-  k.wideEnd=now+p.W;k.zoomEnd=k.wideEnd+1100;k.splitEnd=k.zoomEnd+p.Hh;k.soloZoomEnd=k.splitEnd+550;k.formEnd=k.soloZoomEnd+400;k.dripAt=k.formEnd+p.roll;
-  R.signalAt=k.dripAt+p.F;
+  const p=R.params||genRoundParams(),k={type:'sweat'},sp=p.sp||1;
+  k.wideEnd=now+p.W;k.zoomEnd=k.wideEnd+1100*sp;k.splitEnd=k.zoomEnd+p.Hh;k.soloZoomEnd=k.splitEnd+550*sp;k.formEnd=k.soloZoomEnd+400*sp;k.dripAt=k.formEnd+p.roll;
+  k.falls=[];let ft=k.dripAt;
+  for(let i=0;i<(p.fk|0);i++){const d=(p.fd||600)*(1+i*0.12);
+    k.falls.push({t0:ft,t1:ft+d,fake:true,reach:clamp((p.fr||0.6)+i*0.06,0.5,0.85)});
+    ft+=d+(p.fg||500)*(1-i*0.1);}
+  k.falls.push({t0:ft,t1:ft+p.F,fake:false,reach:1});
+  R.signalAt=ft+p.F;
   k.keys=[[0,0],[p.a,p.pa],[p.b,p.pa+p.pd],[p.c,p.pc],[1,1]];
   R.cue=k;R.enemyEarlyAt=0;
-  showMsg('준비…','',800);
+  showMsg('준비…','',800*sp);
 }
 function showSignal(){
   const now=performance.now();state='signal';R.sigAt=now;
@@ -865,7 +886,7 @@ function loop(){const now=performance.now();update(now);drawScene(now);drawGun(n
 window.addEventListener('resize',resize);
 /* ---------- 친구 대전 (초대 링크 · P2P) ---------- */
 let mode='stage';
-const PEER_PREFIX='the-outlaw-v2-';
+const PEER_PREFIX='the-outlaw-v3-';
 const NET={peer:null,conn:null,role:null,code:null,offset:0,rtt:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:'',joinTimer:0,waitUntil:0};
 function roomCode(){const a='abcdefghjkmnpqrstuvwxyz23456789';let r='';for(let i=0;i<6;i++)r+=a[Math.floor(Math.random()*a.length)];return r;}
 function inviteUrl(){return location.origin+location.pathname+'?room='+NET.code;}
@@ -912,7 +933,7 @@ function onNet(m){
     case 'synced':NET.oppSynced=true;NET.rtt=clamp(num(m.rtt)||0,0,2000);maybeStart();break;
     case 'ready':NET.ready.opp=true;if(NET.lobby==='connected')renderLobby('connected');maybeStart();break;
     case 'round':if(NET.role!=='guest')break;{const st=num(m.startAt);if(st==null||!m.p)break;
-      const p={};['W','Hh','roll','F','a','b','c','pa','pd','pc'].forEach(k=>p[k]=num(m.p[k])||0);NET.round=m.n|0;beginVsRound(p,st-NET.offset);}break;
+      const p={};PARAM_KEYS.forEach(k=>p[k]=num(m.p[k])||0);p.sp=num(m.p.sp)||1;NET.round=m.n|0;beginVsRound(p,st-NET.offset);}break;
     case 'shot':if(NET.role==='host'&&(m.n|0)===NET.round)hostReport('guest',{early:!!m.early,react:num(m.react)});break;
     case 'result':if(NET.role==='guest'&&(m.n|0)===NET.round)applyResult(m);break;
     case 'full':netFail('이미 다른 사람이 들어와 있는 방이에요.');break;
