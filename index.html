@@ -44,6 +44,7 @@ body{
 canvas{display:block}
 #scene-cv,#gun-cv{width:100%;height:100%}
 #flash{position:absolute;inset:0;background:#fffdf4;opacity:0;pointer-events:none;z-index:30}
+#hit{position:absolute;inset:0;background:#7a1020;opacity:0;pointer-events:none;z-index:29}
 #hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:10px 12px;z-index:11;pointer-events:none;color:#fbe7c0;text-shadow:2px 2px 0 rgba(0,0,0,.55);font-size:11px;line-height:1.6}
 #mute{pointer-events:auto;background:rgba(0,0,0,.3);border:2px solid rgba(251,231,192,.45);color:#fbe7c0;border-radius:0;width:36px;height:36px;font-size:16px;cursor:pointer}
 #msg{position:absolute;left:0;right:0;top:22%;text-align:center;z-index:6;pointer-events:none;opacity:0;transition:opacity .12s;color:#fff1d2;text-shadow:3px 3px 0 rgba(43,22,34,.75)}
@@ -110,6 +111,7 @@ canvas{display:block}
     <canvas id="gun-cv"></canvas>
     <div id="hint">끝까지 당기기 →</div>
   </div>
+  <div id="hit"></div>
   <div id="flash"></div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"></script>
@@ -601,6 +603,8 @@ function showMsg(t,s,hold){const tok=++msgToken;$('msg-title').textContent=t;$('
 function hideMsg(){msgToken++;msgEl.classList.remove('show');}
 let toastT=0;
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('show'),2600);}
+function fireBlank(o){const m=muzzle(o);sGun();addFx({type:'muzzle',x:m.x,y:m.y,f:m.f,dur:110});}
+function hitTint(){const h=$('hit');h.style.transition='none';h.style.opacity='0.5';void h.offsetWidth;h.style.transition='opacity 700ms ease-out';h.style.opacity='0';}
 function flashScreen(){const f=$('flash');f.style.transition='none';f.style.opacity='0.92';void f.offsetWidth;f.style.transition='opacity 380ms ease-out';f.style.opacity='0';}
 
 function startRound(){
@@ -804,7 +808,7 @@ function update(now){
   else if(state==='ready'){if(now>=R.signalAt)showSignal();else if(R.enemyEarlyAt&&now>=R.enemyEarlyAt)earlyShot(E);}
   else if(state==='signal'){if(mode!=='vs'&&!E.fired&&now>=R.enemyFireAt)enemyShoot(now);}
   else if(state==='over'&&now>=R.resultAt&&(mode!=='vs'||R.vs))showResult();
-  if(mode==='vs'&&NET.role==='host')hostTick(now);
+  if(mode==='vs'){if(NET.role==='host')hostTick(now);else if(NET.role==='guest')guestTick(now);}
   pullVis=drag?pullNow:pullVis*0.7;
   hint.style.opacity=(canGrab()&&!drag)?'0.8':'0';
 }
@@ -813,8 +817,8 @@ function loop(){const now=performance.now();update(now);drawScene(now);drawGun(n
 window.addEventListener('resize',resize);
 /* ---------- 친구 대전 (초대 링크 · P2P) ---------- */
 let mode='stage';
-const PEER_PREFIX='the-outlaw-v1-';
-const NET={peer:null,conn:null,role:null,code:null,offset:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:'',joinTimer:0};
+const PEER_PREFIX='the-outlaw-v2-';
+const NET={peer:null,conn:null,role:null,code:null,offset:0,rtt:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:'',joinTimer:0,waitUntil:0};
 function roomCode(){const a='abcdefghjkmnpqrstuvwxyz23456789';let r='';for(let i=0;i<6;i++)r+=a[Math.floor(Math.random()*a.length)];return r;}
 function inviteUrl(){return location.origin+location.pathname+'?room='+NET.code;}
 function send(m){try{if(NET.conn&&NET.conn.open)NET.conn.send(m);}catch(e){}}
@@ -856,8 +860,8 @@ function onNet(m){
     case 'ping':if(NET.role==='host')send({t:'pong',c:m.c,h:performance.now()});break;
     case 'pong':{const c=num(m.c),h=num(m.h);if(NET.role!=='guest'||c==null||h==null)break;const now=performance.now(),rtt=now-c;
       NET.pings.push({rtt,off:h-(c+rtt/2)});const best=NET.pings.reduce((a,b)=>a.rtt<=b.rtt?a:b);NET.offset=best.off;
-      if(NET.pings.length>=4&&!NET.synced){NET.synced=true;send({t:'synced'});}break;}
-    case 'synced':NET.oppSynced=true;maybeStart();break;
+      if(NET.pings.length>=4&&!NET.synced){NET.synced=true;NET.rtt=Math.round(best.rtt);send({t:'synced',rtt:NET.rtt});}break;}
+    case 'synced':NET.oppSynced=true;NET.rtt=clamp(num(m.rtt)||0,0,2000);maybeStart();break;
     case 'ready':NET.ready.opp=true;if(NET.lobby==='connected')renderLobby('connected');maybeStart();break;
     case 'round':if(NET.role!=='guest')break;{const st=num(m.startAt);if(st==null||!m.p)break;
       const p={};['W','Hh','roll','F','a','b','c','pa','pd','pc'].forEach(k=>p[k]=num(m.p[k])||0);NET.round=m.n|0;beginVsRound(p,st-NET.offset);}break;
@@ -876,7 +880,7 @@ function maybeStart(){
   send({t:'round',p,startAt,n:NET.round});beginVsRound(p,startAt);
 }
 function beginVsRound(p,localStart){
-  resetChar(P);resetChar(E);fx.length=0;Q=[];drag=null;pullNow=0;NET.lobby=null;
+  resetChar(P);resetChar(E);fx.length=0;Q=[];drag=null;pullNow=0;NET.lobby=null;NET.waitUntil=0;
   enemy={name:'친구',react:1e9,jitter:0,early:0};enemyFit=NET.oppFit||DEFAULT_OUTFIT;
   R={cue:null,introAt:localStart,params:p,vs:null};state='intro';overlay.hidden=true;card.classList.remove('wide');
   $('stage-label').textContent=`VS 친구  ${NET.score.me} : ${NET.score.opp}`;
@@ -892,11 +896,17 @@ function vsTrigger(){
   if(state==='ready'){P.fired=true;R.mySmite=true;state='over';R.resultAt=now+2200;earlyVisual(P);buzz(25);vsReport({early:true});}
   else if(state==='signal'){P.fired=true;const react=now-R.sigAt;showMsg(fmt(react),'친구 기록 확인 중…',0);buzz(20);vsReport({react});}
 }
-function vsReport(r){if(NET.role==='host')hostReport('host',r);else send({t:'shot',early:!!r.early,react:r.react==null?null:r.react,n:NET.round});}
+function vsReport(r){if(NET.role==='host')hostReport('host',r);
+  else{send({t:'shot',early:!!r.early,react:r.react==null?null:r.react,n:NET.round});NET.waitUntil=performance.now()+6000;}}
+function guestTick(now){
+  if(!NET.waitUntil||R.vs||now<NET.waitUntil)return;NET.waitUntil=0;
+  applyResult({t:'result',winner:'none',reason:'timeout',he:false,ge:false,hr:null,gr:null,n:NET.round});
+  toast('결과를 받지 못해 무승부로 처리했어요');
+}
 function hostReport(who,r){
   const res=NET.res;if(!res||res.done||res[who])return;res[who]=r;
   if(r.early||(res.host&&res.guest)){resolveRound();return;}
-  if(!res.deadline)res.deadline=performance.now()+700;
+  if(!res.deadline)res.deadline=performance.now()+700+(who==='host'?(NET.rtt||0):0);
 }
 function hostTick(now){
   const res=NET.res;if(!res||res.done)return;
@@ -918,7 +928,16 @@ function applyResult(m){
   const myEarly=me==='host'?m.he:m.ge,oppEarly=me==='host'?m.ge:m.he;
   R.vs={winner:m.winner,reason:m.reason,me,opp,myEarly,oppEarly,myR:num(me==='host'?m.hr:m.gr),oppR:num(me==='host'?m.gr:m.hr)};
   if(m.reason==='early'){if(myEarly&&!R.mySmite)earlyVisual(P);if(oppEarly)earlyVisual(E);}
-  else if(m.reason==='shot'){hideMsg();if(m.winner===me){P.fired=true;P.aimT0=now;fire(P,E,now);}else if(m.winner===opp){E.fired=true;E.aimT0=now;fire(E,P,now);}}
+  else{
+    const myR=R.vs.myR,oppR=R.vs.oppR;
+    showMsg(m.winner===me?'승리':(m.winner==='none'?'무승부':'패배'),`나 ${myR!=null?fmt(myR):'못 쏨'} · 친구 ${oppR!=null?fmt(oppR):'못 쏨'}`,0);
+    if(m.reason==='shot'){
+      const w=m.winner===me?P:(m.winner===opp?E:null),l=w===P?E:(w===E?P:null);
+      if(w){w.fired=true;w.aimT0=now;fire(w,l,now);
+        if((l===P&&myR!=null)||(l===E&&oppR!=null)){l.aimT0=now;later(60,()=>fireBlank(l));}}
+    }
+    if(m.winner===opp)hitTint();
+  }
   if(m.winner===me)NET.score.me++;else if(m.winner===opp)NET.score.opp++;
   $('stage-label').textContent=`VS 친구  ${NET.score.me} : ${NET.score.opp}`;
   if(state!=='over'){state='over';R.resultAt=now+(m.reason==='early'?2200:1600);}
@@ -963,7 +982,7 @@ function netLost(){if(mode!=='vs')return;toast('친구와 연결이 끊겼어요
 function leaveVs(keepUrl){
   clearTimeout(NET.joinTimer);const c=NET.conn,pr=NET.peer;NET.conn=null;NET.peer=null;
   try{c&&c.close();}catch(e){}try{pr&&pr.destroy();}catch(e){}
-  Object.assign(NET,{role:null,code:null,offset:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:''});
+  Object.assign(NET,{role:null,code:null,offset:0,rtt:0,waitUntil:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:''});
   mode='stage';
   if(!keepUrl&&location.search){try{history.replaceState(null,'',location.pathname);}catch(e){}}
 }
