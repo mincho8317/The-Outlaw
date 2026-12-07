@@ -734,7 +734,13 @@ function enemyFor(n){
   const react=Math.round(lerp(REACT_HI,REACT_LO,clamp((n-1)/(STAGE_MAX-1),0,1)));
   return {name:NAMES[(n-1)%NAMES.length],react,jitter:Math.min(45,Math.round(react*0.25)),early:0};
 }
-function resetChar(o){Object.assign(o,{aimT0:0,deadT0:0,char:false,fired:false,dead:false});}
+const RAISE=520;   // 대전에서 쏜 뒤 판정이 올 때까지 메우는 슬로우 겨냥 길이(ms)
+function resetChar(o){Object.assign(o,{aimT0:0,raiseT0:0,deadT0:0,char:false,fired:false,dead:false});}
+function slowAmt(now){   // 시네마 바가 닫히고 열리는 정도 0..1
+  if(R.slowEnd)return clamp(1-(now-R.slowEnd)/260,0,1);
+  if(R.slowT0)return clamp((now-R.slowT0)/260,0,1);
+  return 0;
+}
 function later(ms,fn){Q.push({at:performance.now()+ms,fn});}
 function side(o){return o===P?{x:L.px,f:-1}:{x:L.ex,f:1};}
 function muzzle(o){const s=side(o);return {x:s.x+s.f*18+(s.f<0?-1:0),y:L.gy-25,f:s.f};}
@@ -935,11 +941,17 @@ trig.addEventListener('pointerup',endDrag);trig.addEventListener('pointercancel'
 
 /* ---------- 그리기 ---------- */
 function drawChar(o,x,f,fit,now){
-  const pose=o.aimT0&&now>=o.aimT0?'aim':'idle';
+  const rp=o.raiseT0?clamp((now-o.raiseT0)/RAISE,0,1):0;
+  const pose=(o.aimT0&&now>=o.aimT0)||rp>=0.55?'aim':'idle';
   const fall=o.deadT0?easeOut(clamp((now-o.deadT0)/520,0,1)):0;
   const spr=sprite(fit,pose,o.char);
   lx.fillStyle='rgba(30,10,5,0.38)';const sw=12+Math.round(fall*20);lx.fillRect(Math.round(x-sw/2-f*fall*10),L.gy+1,sw,1);
-  lx.save();lx.translate(x,L.gy+1);if(fall)lx.rotate(-f*fall*Math.PI*0.47);lx.scale(f,1);lx.drawImage(spr,-OX,-SPR_H);lx.restore();
+  // 겨냥 중 몸을 상대 쪽으로 기울였다 편다. idle/aim 두 장뿐이라 그 사이를 기울기와 들림으로 메운다
+  let tilt=0,rise=0;
+  if(o.raiseT0&&rp<1&&!fall&&!o.aimT0){const sN=Math.sin(rp*Math.PI);tilt=f*0.09*sN;rise=Math.round(2*sN);}
+  lx.save();lx.translate(x,L.gy+1-rise);
+  if(fall)lx.rotate(-f*fall*Math.PI*0.47);else if(tilt)lx.rotate(tilt);
+  lx.scale(f,1);lx.drawImage(spr,-OX,-SPR_H);lx.restore();
 }
 function drawScene(now){
   lx.imageSmoothingEnabled=false;
@@ -947,6 +959,7 @@ function drawScene(now){
   if(v==='split')drawSplit(now);else if(v==='sweat')drawSweat(now);else if(v==='fall')drawFall(now);
   else{lx.drawImage(getBg(save.bg),0,0);drawCue(now);drawChar(E,L.ex,1,enemyFit,now);drawChar(P,L.px,-1,save.outfit,now);drawFx(now);}
   if(v!=='wide'){lx.fillStyle='#000';lx.fillRect(0,0,lw,8);lx.fillRect(0,lh-8,lw,8);}
+  else{const sm=slowAmt(now);if(sm>0.01){const b=Math.max(1,Math.round(7*sm));lx.fillStyle='#000';lx.fillRect(0,0,lw,b);lx.fillRect(0,lh-b,lw,b);}}
   drawGauge(now);
   let ox=0,oy=0;if(R.shakeUntil&&now<R.shakeUntil){const a=R.shakeAmp;ox=Math.round(rand(-a,a));oy=Math.round(rand(-a,a));}
   sx.setTransform(1,0,0,1,0,0);sx.imageSmoothingEnabled=false;
@@ -1060,7 +1073,11 @@ function earlyVisual(o){
 function vsTrigger(){
   if(P.fired)return;const now=performance.now();
   if(state==='ready'){P.fired=true;R.mySmite=true;state='over';R.resultAt=now+2200;earlyVisual(P);buzz(25);vsReport({early:true});}
-  else if(state==='signal'){P.fired=true;const react=now-R.sigAt;showMsg(fmt(react),'친구 기록 확인 중…',0);buzz(20);vsReport({react});}
+  else if(state==='signal'){P.fired=true;const react=now-R.sigAt;
+    P.raiseT0=now;R.slowT0=now;R.slowEnd=0;            // 판정 대기 구간을 겨냥 연출로 메운다
+    showMsg(fmt(react),'겨냥…',0);buzz(20);
+    later(RAISE+350,()=>{if(!R.vs)showMsg(fmt(react),'친구 기록 확인 중…',0);});  // 연결이 느리면 이유를 알려준다
+    vsReport({react});}
 }
 function vsReport(r){if(NET.role==='host')hostReport('host',r);
   else{send({t:'shot',early:!!r.early,react:r.react==null?null:r.react,n:NET.round});NET.waitUntil=performance.now()+6000;}}
@@ -1096,13 +1113,17 @@ function applyResult(m){
   if(m.reason==='early'){if(myEarly&&!R.mySmite)earlyVisual(P);if(oppEarly)earlyVisual(E);}
   else{
     const myR=R.vs.myR,oppR=R.vs.oppR;
-    showMsg(m.winner===me?'승리':(m.winner==='none'?'무승부':'패배'),`나 ${myR!=null?fmt(myR):'못 쏨'} · 친구 ${oppR!=null?fmt(oppR):'못 쏨'}`,0);
+    // 결과가 오면 기다리지 않고 바로 쏜다. 겨냥 연출은 비어 있는 구간만 메우는 역할이라,
+    // 응답이 빠르면 중간에 잘려도 된다 — 연출 때문에 발사가 늦어지면 안 된다
+    showMsg(m.winner===me?'승리':(m.winner==='none'?'무승부':'패배'),
+      `나 ${myR!=null?fmt(myR):'못 쏨'} · 친구 ${oppR!=null?fmt(oppR):'못 쏨'}`,0);
     if(m.reason==='shot'){
       const w=m.winner===me?P:(m.winner===opp?E:null),l=w===P?E:(w===E?P:null);
-      if(w){w.fired=true;w.aimT0=now;fire(w,l,now);
-        if((l===P&&myR!=null)||(l===E&&oppR!=null)){l.aimT0=now;later(60,()=>fireBlank(l));}}
+      if(w){w.fired=true;w.aimT0=now;w.raiseT0=0;fire(w,l,now);
+        if((l===P&&myR!=null)||(l===E&&oppR!=null)){l.aimT0=now;l.raiseT0=0;later(60,()=>fireBlank(l));}}
     }
     if(m.winner===opp)hitTint();
+    R.slowEnd=now;
   }
   if(m.winner===me)NET.score.me++;else if(m.winner===opp)NET.score.opp++;
   $('stage-label').textContent=`VS 친구  ${NET.score.me} : ${NET.score.opp}`;
