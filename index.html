@@ -998,35 +998,54 @@ window.addEventListener('resize',resize);
 /* ---------- 친구 대전 (초대 링크 · P2P) ---------- */
 let mode='stage';
 const PEER_PREFIX='the-outlaw-v3-';
-const NET={peer:null,conn:null,role:null,code:null,offset:0,rtt:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:'',joinTimer:0,waitUntil:0};
+const NET={peer:null,conn:null,role:null,code:null,offset:0,rtt:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:'',joinTimer:0,waitUntil:0,diag:'',iceTimer:0};
 function roomCode(){const a='abcdefghjkmnpqrstuvwxyz23456789';let r='';for(let i=0;i<6;i++)r+=a[Math.floor(Math.random()*a.length)];return r;}
 function inviteUrl(){return location.origin+location.pathname+'?room='+NET.code;}
 function send(m){try{if(NET.conn&&NET.conn.open)NET.conn.send(m);}catch(e){}}
 function sanitizeFit(f){const o={};SLOTS.forEach(sl=>{const v=f&&typeof f[sl.id]==='string'?f[sl.id]:null;o[sl.id]=sl.items.some(i=>i.id===v)?v:DEFAULT_OUTFIT[sl.id];});return o;}
 const num=v=>typeof v==='number'&&isFinite(v)?v:null;
+const ICE={iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
+  {urls:'stun:stun.cloudflare.com:3478'}
+]};
+function diag(t){NET.diag=t;const el=document.getElementById('netdiag');if(el)el.textContent=t;}
+function watchIce(c){   // 시그널링은 됐는데 기기 간 통로가 안 뚫리는 경우를 구분하려고 본다
+  clearInterval(NET.iceTimer);
+  NET.iceTimer=setInterval(()=>{
+    const pc=c&&c.peerConnection;if(!pc)return;
+    const st=pc.iceConnectionState;
+    diag('통로 뚫는 중: '+st);
+    if(st==='connected'||st==='completed'){clearInterval(NET.iceTimer);diag('연결됨');}
+    else if(st==='failed'){clearInterval(NET.iceTimer);
+      netFail('기기끼리 직접 연결이 막혀 있어요. 공유기의 "AP 격리" 설정이거나 통신사 망 문제일 수 있어요. 서로 다른 망(한쪽은 LTE)으로 한 번 시도해 보세요.');}
+  },700);
+}
 function newPeer(id){
   if(typeof Peer==='undefined'){netFail('대전 서버를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');return null;}
-  const peer=id?new Peer(id):new Peer();
+  const peer=id?new Peer(id,{config:ICE}):new Peer({config:ICE});
   peer.on('disconnected',()=>{try{if(!peer.destroyed)peer.reconnect();}catch(e){}});
   return peer;
 }
 function createRoom(){
   leaveVs(true);mode='vs';NET.role='host';NET.code=roomCode();renderLobby('creating');
+  diag('대전 서버에 방 등록 중…');
   const peer=newPeer(PEER_PREFIX+NET.code);if(!peer)return;NET.peer=peer;
-  peer.on('open',()=>{if(NET.peer===peer&&!NET.conn)renderLobby('waiting');});
+  peer.on('open',()=>{if(NET.peer===peer&&!NET.conn){renderLobby('waiting');diag('방 등록 완료 · 친구 대기 중');}});
   peer.on('connection',c=>{if(NET.conn&&NET.conn.open){c.on('open',()=>{try{c.send({t:'full'});}catch(e){}setTimeout(()=>c.close(),300);});return;}attachConn(c);});
   peer.on('error',e=>{if(NET.peer!==peer)return;if(e.type==='unavailable-id'){peer.destroy();createRoom();}else if(!NET.conn)netFail('대전 서버에 연결하지 못했어요.');});
 }
 function joinRoom(code){
   leaveVs(true);mode='vs';NET.role='guest';NET.code=code;renderLobby('joining');
+  diag('대전 서버 접속 중…');
   const peer=newPeer();if(!peer)return;NET.peer=peer;
-  peer.on('open',()=>{if(NET.peer!==peer||NET.conn)return;attachConn(peer.connect(PEER_PREFIX+code,{reliable:true}));});
+  peer.on('open',()=>{if(NET.peer!==peer||NET.conn)return;diag('서버 접속됨 · 방에 연결 시도');attachConn(peer.connect(PEER_PREFIX+code,{reliable:true}));});
   peer.on('error',e=>{if(NET.peer!==peer)return;netFail(e.type==='peer-unavailable'?'방을 찾을 수 없어요. 친구가 방을 닫았거나 링크가 만료됐을 수 있어요.':'대전 서버에 연결하지 못했어요.');});
-  NET.joinTimer=setTimeout(()=>{if(mode==='vs'&&NET.role==='guest'&&!(NET.conn&&NET.conn.open))netFail('연결 시간이 초과됐어요. 다시 시도해 주세요.');},15000);
+  NET.joinTimer=setTimeout(()=>{if(mode==='vs'&&NET.role==='guest'&&!(NET.conn&&NET.conn.open))
+    netFail('연결 시간이 초과됐어요. (마지막 상태: '+(NET.diag||'시작 전')+')');},25000);
 }
 function attachConn(c){
-  NET.conn=c;
-  c.on('open',()=>{clearTimeout(NET.joinTimer);send({t:'hello',fit:save.outfit});
+  NET.conn=c;watchIce(c);
+  c.on('open',()=>{clearTimeout(NET.joinTimer);clearInterval(NET.iceTimer);send({t:'hello',fit:save.outfit});
     if(NET.role==='guest'){NET.pings=[];for(let i=0;i<6;i++)setTimeout(()=>send({t:'ping',c:performance.now()}),i*120);}
     renderLobby('connected');});
   c.on('data',onNet);
@@ -1146,9 +1165,9 @@ function showVsResult(){
 function renderLobby(st){
   NET.lobby=st;state='lobby';overlay.hidden=false;card.classList.remove('wide');
   let body='';
-  if(st==='creating')body='<p>방을 만드는 중…</p>';
-  else if(st==='joining')body='<p>친구의 방에 들어가는 중…</p>';
-  else if(st==='waiting')body=`<p>아래 초대 링크를 친구에게 보내세요. 친구가 링크를 열면 이 방으로 바로 연결됩니다.</p><div class="link" id="inv"></div><button class="btn" data-act="share">${navigator.share?'초대 링크 보내기':'초대 링크 복사'}</button><p>링크를 보내는 동안에도 이 화면은 그대로 두셔도 괜찮아요.</p>`;
+  if(st==='creating')body='<p>방을 만드는 중…</p><p class="px" id="netdiag" style="opacity:.6;font-size:9px"></p>';
+  else if(st==='joining')body='<p>친구의 방에 들어가는 중…</p><p class="px" id="netdiag" style="opacity:.6;font-size:9px"></p>';
+  else if(st==='waiting')body=`<p>아래 초대 링크를 친구에게 보내세요. 친구가 링크를 열면 이 방으로 바로 연결됩니다.</p><div class="link" id="inv"></div><button class="btn" data-act="share">${navigator.share?'초대 링크 보내기':'초대 링크 복사'}</button><p>링크를 보내는 동안에도 이 화면은 그대로 두셔도 괜찮아요.</p><p class="px" id="netdiag" style="opacity:.6;font-size:9px"></p>`;
   else if(st==='connected'){const me=NET.ready.me,op=NET.ready.opp;
     body=`<div class="vsrow"><canvas id="vs-opp" width="48" height="80"></canvas><div class="px">VS</div><canvas id="vs-me" width="48" height="80"></canvas></div>
       <p class="px score">${NET.score.me} : ${NET.score.opp}</p><p>${op?'친구가 준비됐어요':'친구의 준비를 기다리는 중'}</p>
@@ -1157,6 +1176,7 @@ function renderLobby(st){
   card.innerHTML=`<div class="title px">VS</div><div class="subtitle">친구와 대전</div>${body}<button class="btn ghost" data-act="vsleave">나가기</button>`;
   if(st==='waiting')$('inv').textContent=inviteUrl();
   if(st==='failed')$('neterr').textContent=NET.err;
+  if(NET.diag&&document.getElementById('netdiag'))$('netdiag').textContent=NET.diag;
   if(st==='connected'){
     const me=$('vs-me').getContext('2d');me.imageSmoothingEnabled=false;me.save();me.translate(48,0);me.scale(-1,1);me.drawImage(sprite(save.outfit,'idle',false),1,0,24,40,0,0,48,80);me.restore();
     const op=$('vs-opp').getContext('2d');op.imageSmoothingEnabled=false;op.drawImage(sprite(NET.oppFit||DEFAULT_OUTFIT,'idle',false),1,0,24,40,0,0,48,80);}
@@ -1166,10 +1186,10 @@ function shareInvite(){
   if(navigator.share){navigator.share({title:'The Outlaw',text:'결투 신청이 왔다. 이 링크로 들어와!',url}).catch(()=>{});return;}
   (navigator.clipboard?navigator.clipboard.writeText(url):Promise.reject()).then(()=>toast('초대 링크를 복사했어요')).catch(()=>toast('링크를 길게 눌러 복사해 주세요'));
 }
-function netFail(msg){NET.err=msg;try{NET.peer&&NET.peer.destroy();}catch(e){}NET.peer=null;NET.conn=null;renderLobby('failed');}
+function netFail(msg){NET.err=msg;clearInterval(NET.iceTimer);try{NET.peer&&NET.peer.destroy();}catch(e){}NET.peer=null;NET.conn=null;renderLobby('failed');}
 function netLost(){if(mode!=='vs')return;toast('친구와 연결이 끊겼어요');leaveVs();showMenu();}
 function leaveVs(keepUrl){
-  clearTimeout(NET.joinTimer);const c=NET.conn,pr=NET.peer;NET.conn=null;NET.peer=null;
+  clearTimeout(NET.joinTimer);clearInterval(NET.iceTimer);NET.diag='';const c=NET.conn,pr=NET.peer;NET.conn=null;NET.peer=null;
   try{c&&c.close();}catch(e){}try{pr&&pr.destroy();}catch(e){}
   Object.assign(NET,{role:null,code:null,offset:0,rtt:0,waitUntil:0,pings:[],synced:false,oppSynced:false,oppFit:null,ready:{me:false,opp:false},score:{me:0,opp:0},round:0,res:null,lobby:null,err:''});
   mode='stage';
