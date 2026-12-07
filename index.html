@@ -662,7 +662,8 @@ function pathPt(p){const d=SW_LEN[SW_LEN.length-1]*clamp(p,0,1);
   return SWEAT_PATH[SWEAT_PATH.length-1];}
 function keyInterp(keys,u){for(let i=1;i<keys.length;i++)if(u<=keys[i][0]){const [t0,v0]=keys[i-1],[t1,v1]=keys[i];return lerp(v0,v1,(u-t0)/((t1-t0)||1));}return 1;}
 function theme(){return BGS.find(b=>b.id===save.bg)||BGS[0];}
-function viewAt(now){const k=R.cue;if(!k||k.type!=='sweat'||(state!=='ready'&&state!=='signal'))return 'wide';
+function viewAt(now){if(R.wideNow)return 'wide';   // 쐈으면 판정 전이라도 와이드로 — 대전은 state가 signal에 머문다
+  const k=R.cue;if(!k||k.type!=='sweat'||(state!=='ready'&&state!=='signal'))return 'wide';
   if(now<k.wideEnd)return 'wide';if(now<k.splitEnd)return 'split';if(now<k.dripAt)return 'sweat';return 'fall';}
 function drawDrop(X,Y){lx.fillStyle='#bfe4ff';lx.fillRect(X,Y+2,6,6);lx.fillRect(X+1,Y+1,4,1);lx.fillRect(X+2,Y-1,2,2);lx.fillRect(X+1,Y+8,4,1);lx.fillStyle='#86bde6';lx.fillRect(X+4,Y+3,2,5);lx.fillRect(X+1,Y+7,4,2);lx.fillStyle='#ffffff';lx.fillRect(X+1,Y+3,2,2);}
 function drawSplit(now){
@@ -1074,7 +1075,7 @@ function vsTrigger(){
   if(P.fired)return;const now=performance.now();
   if(state==='ready'){P.fired=true;R.mySmite=true;state='over';R.resultAt=now+2200;earlyVisual(P);buzz(25);vsReport({early:true});}
   else if(state==='signal'){P.fired=true;const react=now-R.sigAt;
-    P.raiseT0=now;R.slowT0=now;R.slowEnd=0;            // 판정 대기 구간을 겨냥 연출로 메운다
+    P.raiseT0=now;R.slowT0=now;R.slowEnd=0;R.wideNow=true;   // 와이드로 복귀하고 겨냥 연출로 대기 구간을 메운다
     showMsg(fmt(react),'겨냥…',0);buzz(20);
     later(RAISE+350,()=>{if(!R.vs)showMsg(fmt(react),'친구 기록 확인 중…',0);});  // 연결이 느리면 이유를 알려준다
     vsReport({react});}
